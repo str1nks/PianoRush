@@ -34,7 +34,7 @@ internal sealed partial class Chart
         internal int Division;
     }
 
-    internal Chart(Analysis music, int lanes, int level, bool adjacent=false, Part part=Part.Rhythm)
+    internal Chart(Analysis music, int lanes, int level, bool adjacent=false, Part part=Part.Rhythm, List<Note> saved=null)
     {
         Track=part;
         Grid=music.Grid;
@@ -44,6 +44,7 @@ internal sealed partial class Chart
         Recovery = new[] {.35,.263,.218,.175,.146}[level];
         Travel = new[] {2.05,1.67,1.45,1.29,1.14}[level];
         Window = new[] {.17,.15,.13,.115,.098}[level];
+        if(saved!=null) { UseSavedNotes(saved); return; }
         var candidates=new List<Candidate>();
         AddCandidates(candidates,music.Tracks[(int)part],false,music.Duration);
         if(part==Part.Rhythm) AddCandidates(candidates,music.Tracks[2],true,music.Duration);
@@ -72,6 +73,14 @@ internal sealed partial class Chart
         }
         chosen.Sort((a,b) => a.Time.CompareTo(b.Time));
         Arrange(chosen);
+        MarkPhrases();
+    }
+
+    internal void UseSavedNotes(List<Note> notes)
+    {
+        Notes.Clear();
+        Phrases.Clear();
+        foreach(var n in notes) Notes.Add(new Note(n.Time,n.Button,n.End-n.Time){Strength=n.Strength});
         MarkPhrases();
     }
 
@@ -243,6 +252,8 @@ internal sealed partial class Run
     internal int First, Perfect, Good, Ok, Miss, Extra, Combo, Best, Score, Held, Broken;
     internal byte HitStrength;
     internal Action OnHit;
+    internal Action<Note,bool> Contact;
+    internal Tape Recording;
     double lastSoundAt=double.NegativeInfinity;
     internal string Verdict = "";
     internal int Grade;
@@ -298,6 +309,7 @@ internal sealed partial class Run
         if(sustain)
         {
             Held++;
+            if(Contact!=null) Contact(note,true);
             Signals[b].HoldEnd=true;
             Verdict="УДЕРЖАНО";
             Active[b]=null;
@@ -313,6 +325,7 @@ internal sealed partial class Run
 
     internal void Release(int b,double now)
     {
+        if(Recording!=null) Recording.Add(6+b,now);
         if(Signals[b].PressedAt>Signals[b].ReleasedAt) Signals[b].ReleasedAt=now;
         var note=Active[b];
         if(note==null) return;
@@ -366,6 +379,7 @@ internal sealed partial class Run
 
     internal bool Press(int button,double now,bool measure=true)
     {
+        if(Recording!=null) Recording.Add(button,now);
         Expire(now);
         Signals[button].PressedAt=now;
         if(Active[button]!=null) return false;
@@ -397,6 +411,7 @@ internal sealed partial class Run
         }
         Done[target]=true;
         var hit=Chart.Notes[target];
+        if(Contact!=null) Contact(hit,false);
         // The two hands of a chord share a chart timestamp even when their
         // physical edges arrive on different frames. Only sound the attack.
         if(hit.Time!=lastSoundAt && OnHit!=null)

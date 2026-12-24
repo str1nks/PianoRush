@@ -1,6 +1,11 @@
 /analysis/cache/
 /analysis/runtime/
 /records/
+/Maps/
+/Replays/
+/Data/
+/dist/
+/assets/source/
 /tests/*
 !/tests/*.cs
 !/tests/*.py

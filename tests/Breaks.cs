@@ -36,8 +36,8 @@ static partial class Checks
         c.Notes.Add(new Note(20,0,3));
         c.Notes.Add(new Note(20,3));
         c.Notes.Add(new Note(22,4));
-        c.Notes.Add(new Note(42.99,2));
-        c.Notes.Add(new Note(62.99,5,1));
+        c.Notes.Add(new Note(32.99,2));
+        c.Notes.Add(new Note(42.99,5,1));
         var r=new Run(c);
         int sounds=0;
         r.OnHit=delegate { sounds++; };
@@ -45,10 +45,10 @@ static partial class Checks
         Require(r.Press(0,20) && r.Press(3,20.027) && sounds==1,"one click for a chord");
         Require(r.Press(4,22) && sounds==2,"tap while holding");
         r.Release(0,23);
-        Require(sounds==2 && r.RestAt(22.8)==null && r.RestAt(30)==null,"no click on release or fold for 19.99s");
-        r.Press(2,42.99);
-        var rest=r.RestAt(44);
-        Require(rest!=null && rest.Progress(43.1)==0 && rest.Progress(44.5)==1,"fold on exact 20s");
+        Require(sounds==2 && r.RestAt(22.8)==null && r.RestAt(30)==null,"no click on release or fold for 9.99s");
+        r.Press(2,32.99);
+        var rest=r.RestAt(34);
+        Require(rest!=null && rest.Progress(33.1)==0 && rest.Progress(34.5)==1,"fold on exact 10s");
         double begin=rest.Start+Intermission.Settle, back=rest.Next-Intermission.Return;
         for(int i=0;i<=60;i++)
         {
@@ -58,11 +58,11 @@ static partial class Checks
             Require(Math.Abs(leaving-f)<.00001 && Math.Abs(leaving-returning)<.00001,"reversible transition");
         }
         Require(rest.Progress(rest.Next-c.Travel/.8)==0,"slowest scroll fully visible");
-        Require(!r.Press(2,47) && r.Extra==0 && sounds==3,"rest preserves combo and stays silent");
-        Require(rest.Progress(59.3)>0 && rest.Progress(60.12)==0,"return fully before first note");
-        Require(r.Press(5,62.99) && sounds==4 && r.RestAt(63.5)==null,"final hold stays visible");
-        r.Expire(64);
-        Require(sounds==4 && r.RestAt(65).Outro && r.RestAt(65.5).Progress(65.5)==1,"outro");
+        Require(!r.Press(2,37) && r.Extra==0 && sounds==3,"rest preserves combo and stays silent");
+        Require(rest.Progress(39.3)>0 && rest.Progress(40.12)==0,"return fully before first note");
+        Require(r.Press(5,42.99) && sounds==4 && r.RestAt(43.5)==null,"final hold stays visible");
+        r.Expire(44);
+        Require(sounds==4 && r.RestAt(45).Outro && r.RestAt(45.5).Progress(45.5)==1,"outro");
         r=new Run(c);
         r.OnHit=delegate { sounds++; };
         r.Press(1,20.01);
@@ -84,6 +84,6 @@ static partial class Checks
         Require(Math.Abs((int)pcm[2*at])==peak/2,"independent click level");
         voice.Trigger(); voice.Fill(pcm,3000,0);
         Require(!Array.Exists(pcm,v=>v!=0),"muted");
-        Console.WriteLine("20 s breaks, outro, hold and chord clicks, independent gain OK");
+        Console.WriteLine("10 s breaks, outro, hold and chord clicks, independent gain OK");
     }
 }

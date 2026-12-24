@@ -198,7 +198,7 @@ internal sealed partial class Game
             Checks.Require(clickVolume==5 && clickPlayer.Started && clickPlayer.Error==null,"short WASAPI hit");
             Simulate(1);
             Checks.Require(clickPlayer==null && clickVolume==0,"disable from menu");
-            selection=7; Simulate(4);
+            vibration=Vibration.Normal; selection=7; Simulate(4);
             Checks.Require(vibration==Vibration.Dynamic,"dynamic mode");
             Simulate(1);
             Checks.Require(vibration==Vibration.Normal,"normal mode");

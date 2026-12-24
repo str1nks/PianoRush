@@ -46,9 +46,9 @@ internal sealed partial class Game
                 Render(TimerQ.Now); view.Capture("tests/ready.png");
                 audio=new Playback(song,0,-chart.Notes[j-1].Time);
                 int before=shift;
-                try { Simulate(1<<DualSense.R1); }
+                try { Simulate(1<<DualSense.R2); }
                 finally { StopAudio(); }
-                Checks.Require(run.Boosting && shift==before,"R1 activates overdrive without changing calibration");
+                Checks.Require(run.Boosting && shift==before,"R2 activates overdrive without changing calibration");
                 playTime=chart.Notes[j].Time;
                 run.Press(chart.Notes[j].Button,playTime);
                 Checks.Require(run.Multiplier==12,"master HUD");

@@ -8,7 +8,7 @@ internal static class TimerQ
     internal static double Now { get { return (double)Stopwatch.GetTimestamp()/Stopwatch.Frequency; } }
 }
 
-internal sealed class Playback : IDisposable
+internal sealed partial class Playback : IDisposable
 {
     internal const double Lead = 2.4;
     readonly Song song;
@@ -191,19 +191,27 @@ internal sealed class Playback : IDisposable
     static extern bool AvRevertMmThreadCharacteristics(IntPtr handle);
 
     [StructLayout(LayoutKind.Sequential, Pack=2)]
-    struct Wave { public ushort Tag, Channels; public int Rate, Bytes; public ushort Align, Bits, Extra; }
+    struct Wave
+    {
+        public ushort Tag, Channels;
+        public int Rate, Bytes;
+        public ushort Align, Bits, Extra, ValidBits;
+        public uint ChannelMask;
+        public Guid Subformat;
+    }
 
     [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class DeviceEnumerator {}
     [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IDevices
     {
-        [PreserveSig] int Enum(int flow,int mask,out IntPtr list);
+        [PreserveSig] int Enum(int flow,int mask,out IDeviceList list);
         [PreserveSig] int Default(int flow,int role,out IDevice device);
     }
     [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IDevice
     {
         [PreserveSig] int Activate(ref Guid iid, int flags, IntPtr parameters,[MarshalAs(UnmanagedType.IUnknown)] out object service);
+        [PreserveSig] int Properties(int mode,out IProperties bag);
     }
     [ComImport, Guid("1CB9AD4C-DBFA-4C32-B178-C2F568A703B2"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IClient

@@ -165,6 +165,8 @@ internal sealed class DualSense : NativeWindow, IDisposable
     }
 
     internal void Hit(int milliseconds=46,byte strength=75) { motor.Pulse(milliseconds,strength); }
+    internal void Feel(Touch effect,int side=2,int power=100) { motor.Feel(effect,side,power); }
+    internal int HDFrames { get { return motor.HDFrames; } }
 
     // Short, optional emulated motor pulse. Output never blocks input or the render loop.
     internal static byte[] Effect(bool bt, bool on,int sequence=0,byte strength=75)
@@ -176,17 +178,23 @@ internal sealed class DualSense : NativeWindow, IDisposable
         // Keep motor control valid on stop and explicitly set both motors to zero.
         packet[p]=3;
         if (on) { packet[p+2]=strength; packet[p+3]=(byte)(strength*strength/175); }
-        if (bt)
+        if(bt) Seal(packet);
+        return packet;
+    }
+
+    internal static void Seal(byte[] packet)
+    {
+        int end=packet.Length-4;
         {
             uint crc = 0xffffffff;
-            for (int i = -1; i < 74; i++)
+            for (int i = -1; i < end; i++)
             {
                 crc ^= i < 0 ? 0xa2u : packet[i];
                 for (int j=0; j<8; j++) crc = (crc>>1) ^ ((crc&1) != 0 ? 0xedb88320u : 0u);
             }
-            Buffer.BlockCopy(BitConverter.GetBytes(~crc),0,packet,74,4);
+            crc=~crc;
+            for(int i=0;i<4;i++) packet[end+i]=(byte)(crc>>(i*8));
         }
-        return packet;
     }
 
     internal void Silence() { motor.Pulse(0); }

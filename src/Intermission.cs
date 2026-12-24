@@ -5,7 +5,7 @@ using System.Collections.Generic;
 // the slowest setting brings the next note onto the screen (2.5625 s).
 internal sealed class Intermission
 {
-    internal const double Minimum=20, Settle=.36, Fold=.92, Unfold=.92, Return=4, IntroLead=3;
+    internal const double Minimum=10, Settle=.36, Fold=.92, Unfold=.92, Return=4, IntroLead=3;
     internal readonly double Start, Next, OpenAt, OpenDuration;
     internal bool Intro { get { return double.IsNegativeInfinity(Start); } }
     internal bool Outro { get { return double.IsPositiveInfinity(Next); } }

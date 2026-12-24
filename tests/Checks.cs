@@ -110,8 +110,10 @@ static partial class Checks
         {
             if (args.Length > 0 && args[0]=="--audio") { CheckAudio(); return 0; }
             if (args.Length > 0 && args[0]=="--pad") { CheckHardware(); return 0; }
+            if (args.Length > 0 && args[0]=="--hd") { CheckHDHardware(); return 0; }
             if (args.Length > 0 && args[0]=="--video") { Game.TestVideo(args[1]); return 0; }
             if (args.Length > 0 && args[0]=="--views") { Game.TestViews(); return 0; }
+            if (args.Length > 0 && args[0]=="--library") { Game.TestLibrary(args.Length>1?args[1]:null); return 0; }
             if (args.Length > 0 && args[0]=="--models") { CheckSignals(true); return 0; }
             if (args.Length > 0 && args[0]=="--cover")
             {

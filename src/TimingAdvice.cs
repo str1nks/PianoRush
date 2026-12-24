@@ -56,8 +56,16 @@ internal sealed partial class Game
     void FinishSong()
     {
         StopAudio();
-        run.Timing.Evaluate(shift);
-        SaveRecord();
+        if(!watching)
+        {
+            run.Timing.Evaluate(shift);
+            if(run.Recording!=null)
+            {
+                run.Recording.Score=run.Score;
+                AddScore();
+            }
+            SaveRecord();
+        }
         mode=Mode.Result;
     }
 
@@ -76,7 +84,7 @@ internal sealed partial class Game
         var a=run.Timing;
         if(!a.Available) return;
         string trend="Чаще на "+Math.Abs(a.Bias)+" мс "+(a.Bias>0?"позже":"раньше");
-        view.Text(trend+"    ·    Учтено нажатий   "+a.Count,640,568,19,Light,true,.5f);
+        view.Text(trend+"    ·    Учтено нажатий   "+a.Count,640,584,15,Light,true,.5f);
         view.Box(418,594,444,54,12,Panel);
         view.Glyph(4,452,621,10,colors[4]);
         string action=a.Applied ? "Сдвиг "+Signed(shift)+" мс   ·   Отменить" :

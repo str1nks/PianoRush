@@ -15,12 +15,15 @@ internal sealed class Song
     internal Analysis Music;
     internal Clip Movie;
     internal bool Imported;
+    internal string Source;
+    internal Package Package;
     internal List<Analysis.Event>[] Score;
 
     internal Song(string name) { Name = name; }
 
     internal static Song Load(string path, CancellationToken token, Action<string> status)
     {
+        if(Package.IsPackage(path)) return Package.Load(path,token,status);
         Song song;
         if (path == null)
         {
@@ -32,6 +35,7 @@ internal sealed class Song
             if (!File.Exists(path)) throw new IOException("Файл не найден");
             song = new Song(Path.GetFileNameWithoutExtension(path)) { Imported=true };
             path=Path.GetFullPath(path);
+            song.Source=path;
             song.Decode(path, token, status);
             song.Movie=Clip.Find(path,token);
         }
@@ -51,7 +55,7 @@ internal sealed class Song
         status("Чтение аудио");
         var info = new ProcessStartInfo {
             FileName = Clip.Tool("ffmpeg"),
-            Arguments = "-nostdin -loglevel error -xerror -protocol_whitelist file,pipe -i \"" +
+            Arguments = "-nostdin -loglevel error -xerror -protocol_whitelist file,pipe "+Clip.SafeInput(path)+"-i \"" +
                 path + "\" -map 0:a:0 -vn -ac 2 -ar 48000 -f s16le pipe:1",
             RedirectStandardOutput = true, RedirectStandardError = true,
             UseShellExecute = false, CreateNoWindow = true
@@ -81,6 +85,7 @@ internal sealed class Song
                         Buffer.BlockCopy(data, 0, chunk, 0, bytes);
                         Audio.Add(chunk);
                         Frames += bytes / 4;
+                        if(Package!=null && Frames>Package.Frames+Rate) throw new InvalidDataException("Длина записи не совпадает с картой");
                         if (Audio.Count % 10 == 0) status("Чтение аудио   " + Audio.Count + " с");
                         if (bytes < data.Length) break;
                     }

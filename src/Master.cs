@@ -94,6 +94,7 @@ internal sealed partial class Run
 
     internal void MoveClock(double delta)
     {
+        if(Recording!=null) Recording.Add(14,delta);
         clock+=delta;
         MessageUntil+=delta;
         MasterStart+=delta;
@@ -119,6 +120,7 @@ internal sealed partial class Run
 
     internal bool Activate(double now)
     {
+        if(Recording!=null) Recording.Add(12,now);
         Expire(now);
         if(Boosting || Charge<=0) return false;
         MasterStart=now;
@@ -190,7 +192,7 @@ internal sealed partial class Game
 
     void Milestone(bool activation)
     {
-        if(vibration==Vibration.Events)
+        if(vibration==Vibration.Events || vibration==Vibration.HD)
             pad.Hit(activation?165:95,(byte)(activation?145:115));
     }
     void ActivateMaster(double now)

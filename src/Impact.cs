@@ -11,8 +11,8 @@ internal sealed partial class Game
         if(preview)
         {
             view.Gem(x,y,step*.83f,11,side,true);
-            view.Glyph(b,x,y+41,10,color);
-            if(pad.Connection=="") view.Text(names[b],x,y+68,14,Muted,true,.5f);
+            BindingIcon(b,x,y+41,10,color);
+            if(pad.Connection=="") view.Text(keys[b].ToString(),x,y+68,14,Muted,true,.5f,56);
             return;
         }
 
@@ -49,7 +49,7 @@ internal sealed partial class Game
         }
 
         // All presses depress a key, even when the player was off beat.
-        bool down=((padHeld|keysHeld)&(1<<b))!=0 || hold!=null;
+        bool down=(((watching?replayHeld:padHeld|keysHeld))&(1<<b))!=0 || hold!=null;
         float push=signal.KeyDepth(t,down);
         float keyY=y+53+5*push;
         int ink=hold!=null ? Gold : miss && energy>0 ? accent : color;
@@ -57,14 +57,14 @@ internal sealed partial class Game
         view.Box(x-keyW/2,y+36,keyW,45,11,0x080f12);
         view.Box(x-keyW/2,keyY-21,keyW,42,11,ink,.33f+.67f*push);
         view.Box(x-keyW/2+1.5f,keyY-19.5f,keyW-3,39,10,0x192527,1-push);
-        view.Glyph(b,x,keyY,13-push,push>.45f?0x112023:color);
+        BindingIcon(b,x,keyY,13-push,push>.45f?0x112023:color);
         if(hold!=null)
         {
             float progress=(float)Math.Max(0,Math.Min(1,(t-hold.Time)/(hold.End-hold.Time)));
             view.Box(x-step*.395f,y+14,step*.79f,4,2,Gold,.25f);
             view.Box(x-step*.395f,y+14,step*.79f*progress,4,2,Gold);
         }
-        if(pad.Connection=="") view.Text(names[b],x,y+95,15,Muted,true,.5f);
+        if(pad.Connection=="") view.Text(keys[b].ToString(),x,y+95,15,Muted,true,.5f,68);
     }
 
     void Strike(float x,float y,float step,int color,float decay,float strength,bool holdEnd)

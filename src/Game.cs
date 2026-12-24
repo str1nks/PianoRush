@@ -26,16 +26,24 @@ internal sealed partial class Game : Form
     double noticeUntil;
     int lanes=5, level=1, shift, selection;
     Part part;
-    enum Vibration { Off, Normal, Dynamic, Events }
-    Vibration vibration=Vibration.Normal;
+    enum Vibration { Off, Normal, Dynamic, Events, HD }
+    Vibration vibration=Vibration.HD;
+    readonly double[] nextGrip=new double[6];
+    void Contact(Note n,bool end)
+    {
+        int side=n.Button/3;
+        if(n.Long) nextGrip[n.Button]=n.Time+.09;
+        if(vibration!=Vibration.HD) return;
+        if(end) pad.Feel(Touch.End,side);
+        else if(run.Special(n)) pad.Feel(Touch.Silver,side);
+        else pad.Feel(Touch.Strike,side,66+Math.Min(40,n.Strength/3));
+    }
     bool adjacent;
     int speed=1;
     static readonly double[] speeds={.8,1,1.2};
     double playTime, previewStart, resumeUntil;
     int padHeld, keysHeld;
     readonly HashSet<Keys> pressed = new HashSet<Keys>();
-    static readonly Keys[] keys = { Keys.A,Keys.S,Keys.D,Keys.J,Keys.K,Keys.L };
-    static readonly string[] names = {"A","S","D","J","K","L"};
     static readonly string[] levels = {"Легко","Норма","Сложно","Эксперт","Мастер"};
     bool quitting, picking, fullscreen, inputDirty;
     Rectangle windowed;
@@ -52,7 +60,11 @@ internal sealed partial class Game : Form
         Application.SetCompatibleTextRenderingDefault(false);
         try {
 #if PORTABLE
-            Bundle.Prepare();
+            if(Bundle.Relocate(args)) return;
+            Bundle.Prepare(args.Length>0 && args[0]=="--verify-package");
+            foreach(string folder in new[]{"Maps","Replays","records"})
+                Directory.CreateDirectory(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,folder));
+            if(args.Length>0 && args[0]=="--verify-package") return;
 #endif
             using (var game = new Game()) game.StartLoop(args.Length == 0 ? null : args[0]);
         }
@@ -111,6 +123,9 @@ internal sealed partial class Game : Form
         {
             if (cancel!=null) cancel.Cancel();
             StopAudio();
+            if(saving!=null) { try { saving.Wait(); } catch(AggregateException) {} }
+            if(loading!=null && loading.Status==TaskStatus.RanToCompletion) Package.Cleanup(loading.Result);
+            Package.Cleanup(song);
             SaveSettings();
             if (pad!=null) pad.Dispose();
             if (view!=null) view.Dispose();
@@ -144,7 +159,8 @@ internal sealed partial class Game : Form
 
     void Import(string path)
     {
-        if (mode == Mode.Play || loading != null) return;
+        if (mode == Mode.Play || loading != null || saving!=null) return;
+        library=capturing=watching=false;
         StopAudio();
         mode = Mode.Loading;
         error="";
@@ -160,10 +176,10 @@ internal sealed partial class Game : Form
         picking=true;
         using (var dialog = new OpenFileDialog())
         {
-            dialog.Title="Открыть музыку или клип";
+            dialog.Title="Открыть музыку, клип, карту или реплей";
             const string sound="*.mp3;*.wav;*.flac;*.ogg;*.opus;*.m4a;*.aac;*.wma;*.aif;*.aiff";
             const string movies="*.mp4;*.webm;*.mov;*.mkv;*.m4v;*.avi;*.wmv;*.mpg;*.mpeg;*.ts;*.m2ts;*.flv";
-            dialog.Filter="Музыка и видео|"+sound+";"+movies+"|Видео|"+movies+"|Музыка|"+sound+"|Все файлы|*.*";
+            dialog.Filter="Все треки и карты|*.prmap;*.prreplay;"+sound+";"+movies+"|Карты и реплеи|*.prmap;*.prreplay"+"|Видео|"+movies+"|Музыка|"+sound+"|Все файлы|*.*";
             if (dialog.ShowDialog(this)==DialogResult.OK) Import(dialog.FileName);
         }
         picking=false;
@@ -181,7 +197,7 @@ internal sealed partial class Game : Form
 
     void Rebuild()
     {
-        chart = new Chart(song.Music,lanes,level,adjacent,part);
+        chart=Package.MakeChart(song,lanes,level,adjacent,part);
         previewStart = TimerQ.Now;
     }
     void ChoosePart(int index)
@@ -198,12 +214,21 @@ internal sealed partial class Game : Form
         if(audio!=null) { audio.Dispose(); audio=null; }
         if(video!=null) { video.Dispose(); video=null; }
     }
-    void StartSong()
+    void StartSong(bool replay=false)
     {
         if(chart==null || chart.Notes.Count == 0) return;
         StopAudio();
         run = new Run(chart,speeds[speed]);
-        run.Milestone=Milestone;
+        watching=replay;
+        message="";
+        cursor=replayHeld=0;
+        if(watching) replayOffset=song.Package.Replay.Shift*.001;
+        else
+        {
+            run.Recording=new Tape{Shift=shift};
+            run.Milestone=Milestone;
+            run.Contact=Contact;
+        }
         PrepareClicks();
         run.OnHit=HitClick;
         LoadRecord();
@@ -220,6 +245,7 @@ internal sealed partial class Game : Form
     {
         StopAudio();
         mode=Mode.Menu;
+        watching=false;
         calibration=null;
         notice="";
         run=null;
@@ -258,6 +284,7 @@ internal sealed partial class Game : Form
     }
     void Adjust(int dir)
     {
+        if(watching) return;
         int oldShift=shift;
         shift = Math.Max(-300,Math.Min(300,shift+dir*5));
         if(run!=null && shift!=oldShift) run.Timing.Reset();
@@ -269,6 +296,7 @@ internal sealed partial class Game : Form
     static string Signed(int value) { return (value>0 ? "+" : "") + value; }
     void TickGame(double now)
     {
+        CheckExport();
         CheckVibration(now);
         if(clickPlayer!=null && clickPlayer.Error!=null)
         {
@@ -284,11 +312,30 @@ internal sealed partial class Game : Form
             cancel.Dispose(); cancel=null;
             if (task.Status == TaskStatus.RanToCompletion && !cancelledImport)
             {
+                Package.Cleanup(song);
                 song=task.Result;
                 previewMuted=false;
+                var p=song.Package;
+                if(p!=null)
+                {
+                    if(!p.Complete)
+                    {
+                        level=p.Level; part=p.Part; lanes=p.Lanes; adjacent=p.Adjacent; speed=p.Speed;
+                    }
+                    else if(p.Layout(part,level,lanes,adjacent).Count==0)
+                    {
+                        for(int i=0;i<4;i++)
+                            if(p.Layout((Part)i,level,lanes,adjacent).Count>0) { part=(Part)i; break; }
+                    }
+                    Rebuild();
+                    if(p.Replay!=null) StartSong(true);
+                    else { OpenMenu(); Notify("Карта открыта   ·   Выбери партию, сложность и дорожки"); }
+                    return;
+                }
                 if(song.Music.Tracks[(int)part].Count==0 && song.Music.Tracks[0].Count>0) part=Part.Rhythm;
                 Rebuild();
             }
+            else if(task.Status==TaskStatus.RanToCompletion) Package.Cleanup(task.Result);
             else if(task.IsFaulted) error=task.Exception.GetBaseException().Message;
             if (song==null)
             {
@@ -313,17 +360,30 @@ internal sealed partial class Game : Form
         }
         if (mode!=Mode.Play) return;
         audioTime=audio.At(now);
-        playTime=audioTime-shift*.001;
+        if(watching)
+            song.Package.Replay.Play(run,audioTime,ref cursor,ref replayHeld,ref replayOffset);
+        playTime=audioTime-(watching?replayOffset:shift*.001);
         if(video!=null && video.Failed)
         {
             video.Dispose();
             video=null;
             Notify("Клип недоступен");
         }
-        if(playTime>=resumeUntil)
+        if(!watching && playTime>=resumeUntil)
             for(int b=0;b<6;b++)
                 if(run.Active[b]!=null && ((padHeld|keysHeld)&(1<<b))==0) run.Release(b,playTime);
-        run.Expire(playTime);
+        if(!watching)
+        {
+            if(run.Recording!=null) run.Recording.Add(13,playTime);
+            run.Expire(playTime);
+            if(vibration==Vibration.HD && playTime>=resumeUntil)
+                for(int b=0;b<6;b++)
+                    if(run.Active[b]!=null && playTime>=nextGrip[b] && playTime<run.Active[b].End-.055)
+                    {
+                        pad.Feel(Touch.Grip,b/3);
+                        nextGrip[b]=playTime+.105;
+                    }
+        }
         if (playTime>Math.Max(song.Duration+.65,run.LastEnd+Intermission.Settle+Intermission.Fold+.06)) FinishSong();
     }
     void PadHand(int bits,int old,int mask,double time)
@@ -349,7 +409,7 @@ internal sealed partial class Game : Form
         while(pad.Events.TryDequeue(out change))
         {
             int old=padHeld;
-            padHeld=change.Held;
+            padHeld=MapPad(change.Held);
             inputDirty=true;
             if(change.Lost)
             {
@@ -359,6 +419,11 @@ internal sealed partial class Game : Form
             }
             if (!pad.Enabled) continue;
             int bits=change.Pressed;
+            if(saving!=null) { if((bits&32)!=0) saveCancel.Cancel(); continue; }
+            if(bits==0 && library) continue;
+            if(library) { LibraryInput(Keys.None,bits); continue; }
+            if(mode==Mode.Menu && (bits&(1<<DualSense.L2))!=0) { ShowTab(0); continue; }
+            if(mode==Mode.Result && (bits&(1<<DualSense.R2))!=0) { Export(true); continue; }
             if(mode==Mode.Calibrate)
             {
                 if((bits&32)!=0) OpenMenu();
@@ -369,14 +434,16 @@ internal sealed partial class Game : Form
             }
             if(mode==Mode.Play || mode==Mode.Pause)
             {
-                if((bits&(1<<DualSense.L2))!=0) SetVolume(volume-5);
-                if((bits&(1<<DualSense.R2))!=0) SetVolume(volume+5);
+                if((bits&(1<<DualSense.L2))!=0 && (mode==Mode.Pause || Array.IndexOf(bindings,DualSense.L2)<0)) SetVolume(volume-5);
+                if(mode==Mode.Pause && (bits&(1<<DualSense.R2))!=0) SetVolume(volume+5);
             }
             if(mode==Mode.Play)
             {
                 if((bits & (1<<DualSense.Options))!=0) { PauseGame(); continue; }
+                if(watching) continue;
                 double time=audio.At(change.When)-shift*.001;
-                if((bits & ((1<<DualSense.Cross)|(1<<DualSense.R1)))!=0) ActivateMaster(time);
+                if((bits & (1<<bindings[6]))!=0) ActivateMaster(time);
+                bits=MapPad(bits);
                 int released=old & ~(padHeld|keysHeld);
                 for(int b=0;b<6;b++) if((released&(1<<b))!=0) run.Release(b,time);
                 if((bits&7)!=0) PadHand(bits,old,7,time);
@@ -405,10 +472,10 @@ internal sealed partial class Game : Form
             else if(mode==Mode.Pause && (bits&(1<<DualSense.Down))!=0) Adjust(-1);
             else if(mode==Mode.Result && (bits&16)!=0) ToggleAdvice();
             else if((bits & 32)!=0) OpenMenu();
-            else if((bits & 8)!=0) StartSong();
+            else if((bits & 8)!=0) StartSong(watching);
             else if((bits & ((1<<DualSense.Cross)|(1<<DualSense.Options)))!=0)
             {
-                if(mode==Mode.Pause) PauseGame(); else StartSong();
+                if(mode==Mode.Pause) PauseGame(); else StartSong(watching);
             }
         }
     }
@@ -425,8 +492,23 @@ internal sealed partial class Game : Form
         if(!pressed.Add(k)) return;
         inputDirty=true;
         if(k==Keys.F11) { ToggleFullscreen(); return; }
+        if(saving!=null) { if(k==Keys.Escape) saveCancel.Cancel(); return; }
+        if(library) { LibraryInput(k,0); return; }
+        if(mode==Mode.Menu && k==Keys.F2) { ShowTab(0); return; }
+        if(mode==Mode.Menu && k==Keys.F5) { Export(false); return; }
+        if(mode==Mode.Result && k==Keys.F5) { Export(true); return; }
         int b=Array.IndexOf(keys,k);
-        if(b>=0) keysHeld|=1<<b;
+        if(mode==Mode.Play && !watching && b>=0)
+        {
+            double time=audio.At(TimerQ.Now)-shift*.001;
+            if(b==6) ActivateMaster(time);
+            else
+            {
+                keysHeld|=1<<b;
+                if(Array.IndexOf(chart.Buttons,b)>=0) run.Press(b,time,time>=resumeUntil);
+            }
+            return;
+        }
         if(mode==Mode.Loading) { if(k==Keys.Escape && song!=null) cancel.Cancel(); return; }
         if(mode==Mode.Calibrate)
         {
@@ -462,16 +544,10 @@ internal sealed partial class Game : Form
         }
         else if(mode==Mode.Play)
         {
-            if(k==Keys.M) ActivateMaster(audio.At(TimerQ.Now)-shift*.001);
-            if(b>=0 && Array.IndexOf(chart.Buttons,b)>=0)
-            {
-                double time=audio.At(TimerQ.Now)-shift*.001;
-                run.Press(b,time,time>=resumeUntil);
-            }
             if(k==Keys.Escape || k==Keys.Space) PauseGame();
         }
         else if(k==Keys.Escape) OpenMenu();
-        else if(k==Keys.R || mode==Mode.Result && (k==Keys.Enter || k==Keys.Space)) StartSong();
+        else if(k==Keys.R || mode==Mode.Result && (k==Keys.Enter || k==Keys.Space)) StartSong(watching);
         else if(k==Keys.Enter || k==Keys.Space) PauseGame();
     }
 
@@ -481,7 +557,7 @@ internal sealed partial class Game : Form
         inputDirty=true;
         int b=Array.IndexOf(keys,e.KeyCode);
         if(b>=0) keysHeld &= ~(1<<b);
-        if(mode==Mode.Play && b>=0 && (padHeld&(1<<b))==0)
+        if(mode==Mode.Play && !watching && b>=0 && b<6 && (padHeld&(1<<b))==0)
             run.Release(b,audio.At(TimerQ.Now)-shift*.001);
     }
 
@@ -511,6 +587,17 @@ internal sealed partial class Game : Form
         double scale=Math.Min(ClientSize.Width/1280.0,ClientSize.Height/720.0);
         double x=(e.X-ClientSize.Width*0.5)/scale+640;
         double y=(e.Y-ClientSize.Height*0.5)/scale+360;
+        if(saving!=null) return;
+        if(library) { LibraryClick(x,y); return; }
+        if(mode==Mode.Menu && x>=708 && x<=1252 && y>=33 && y<=91)
+        {
+            if(x<901) ShowTab(0);
+            else if(x<1084) ShowTab(2);
+            else ShowTab(3);
+            return;
+        }
+        if(mode==Mode.Menu && x>=708 && x<=1252 && y>=98 && y<151) { Export(false); return; }
+        if(mode==Mode.Result && y>=533 && y<=572 && x>=418 && x<=862) { Export(true); return; }
         if(mode==Mode.Menu && x>=64 && x<=636)
         {
             if(y>=115 && y<=182 && x>=445) PickFile();
@@ -557,9 +644,9 @@ internal sealed partial class Game : Form
         }
         else if((mode==Mode.Pause || mode==Mode.Result) && x>=418 && x<=862)
         {
-            if(y>=412 && y<472) { if(mode==Mode.Pause) PauseGame(); else StartSong(); }
+            if(y>=412 && y<472) { if(mode==Mode.Pause) PauseGame(); else StartSong(watching); }
             else if(y>=478 && y<=530) OpenMenu();
-            else if(y>=536 && y<=590 && mode==Mode.Pause) StartSong();
+            else if(y>=536 && y<=590 && mode==Mode.Pause) StartSong(watching);
             else if(y>=594 && y<=648 && mode==Mode.Result) ToggleAdvice();
         }
     }

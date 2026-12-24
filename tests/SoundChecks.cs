@@ -70,6 +70,21 @@ static partial class Checks
         Console.WriteLine("Calibration, outliers, timing bounds and stereo gain OK");
     }
 
+    static void CheckHDHardware()
+    {
+        using(var controller=new DualSense())
+        {
+            Require(SpinWait.SpinUntil(()=>controller.FeedbackAvailable,3000),"Connect DualSense");
+            Console.WriteLine(controller.Connection);
+            double start=TimerQ.Now;
+            controller.Feel(Touch.Test);
+            bool ok=SpinWait.SpinUntil(()=>controller.FeedbackCount>0,2000);
+            Console.WriteLine("HD frames {0}, elapsed {1:0.000}, completed {2}, error {3}, last HID {4}",
+                controller.HDFrames,TimerQ.Now-start,ok,controller.FeedbackFailed,Rumble.LastError);
+            Require(ok && controller.HDFrames==53 && !controller.FeedbackFailed,"HD write");
+        }
+    }
+
     static void CheckHardware()
     {
         using(var controller=new DualSense())
@@ -98,6 +113,47 @@ static partial class Checks
 
     static void CheckRumble()
     {
+        var silent=new byte[142];
+        Rumble.Header(silent,0,0,255);
+        DualSense.Seal(silent);
+        Require(BitConverter.ToUInt32(silent,138)==0x26e20c96,"HD protocol test vector");
+        var hd=new List<byte[]>();
+        using(var controller=new Rumble(path=>new FakePort(p=>{hd.Add((byte[])p.Clone());return true;})))
+        {
+            controller.Connect("test",true);
+            controller.Feel(Touch.Test,2,100);
+            Require(SpinWait.SpinUntil(()=>controller.Completed>0,2000),"HD completion");
+            Require(hd.Count==54 && hd[0][3]==0 && hd[0][4]==64,"HD mode select");
+            int left=0,right=0,both=0;
+            for(int i=1;i<hd.Count;i++)
+            {
+                var p=hd[i];
+                Require(p.Length==142 && p[0]==50 && p[1]==(i%16)*16 && p[9]==16 && p[10]==i-1,"HD continuity");
+                var samples=new float[2048];
+                Playback.HapticUSB.Expand(p,samples);
+                for(int j=0;j<samples.Length;j+=4)
+                    Require(samples[j]==0 && samples[j+1]==0 && Math.Abs(samples[j+2])<=1 && Math.Abs(samples[j+3])<=1,"silent USB front channels");
+                for(int j=13;j<77;j+=2)
+                {
+                    if(p[j]!=0 && p[j+1]==0) left++;
+                    if(p[j+1]!=0 && p[j]==0) right++;
+                    if(p[j]!=0 && p[j+1]!=0) both++;
+                    if(i>=50) Require(p[j]==0 && p[j+1]==0,"HD tail at rest");
+                }
+            }
+            Require(left>60 && right>60 && both>30,"independent actuators");
+            controller.Feel(Touch.Silver,0,100);
+            Require(SpinWait.SpinUntil(()=>controller.HDFrames>53,500),"HD resume");
+            controller.Pulse(0);
+            controller.Pulse(60);
+            Require(SpinWait.SpinUntil(()=>controller.Completed==2,500),"HD to normal");
+            int before=hd.Count;
+            controller.Pulse(165,145);
+            controller.Feel(Touch.Strike,1,100);
+            Require(SpinWait.SpinUntil(()=>controller.Completed==3,650),"normal to HD");
+            Require(hd[before][3]==3 && hd[before][5]==145 && hd[hd.Count-1][0]==50,"motor kick before HD note");
+        }
+        Console.WriteLine("HD left, right, chord, USB isolation, Bluetooth sequence and cancellation OK");
         int opens=0, writes=0, stops=0;
         var packets=new List<byte[]>();
         using(var r=new Rumble(path=>{

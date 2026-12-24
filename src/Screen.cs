@@ -32,7 +32,12 @@ internal sealed partial class Game
             if(song!=null) view.Text("Esc   /   Круг     Отменить",640,442,18,Muted,false,.5f);
             return;
         }
-        if(mode==Mode.Menu) { DrawMenu(now); return; }
+        if(mode==Mode.Menu)
+        {
+            if(library) { view.Landscape(now); DrawLibrary(); }
+            else DrawMenu(now);
+            return;
+        }
         if(mode==Mode.Calibrate) { DrawCalibration(now); return; }
         DrawPlay(now);
         if(mode==Mode.Pause || mode==Mode.Result) Overlay();
@@ -132,7 +137,7 @@ internal sealed partial class Game
                     {
                         int[] buttons=(j==0 ? Chart.Maps : Chart.Near)[lanes-4];
                         for(int k=0;k<buttons.Length;k++)
-                            view.Glyph(buttons[k],cx+(k-(buttons.Length-1)*.5f)*27,y,7.5f,
+                            BindingIcon(buttons[k],cx+(k-(buttons.Length-1)*.5f)*27,y,7.5f,
                                 active?(selected?Light:handLight[k<chart.Split?0:1]):Slate);
                     }
                     else
@@ -184,6 +189,15 @@ internal sealed partial class Game
         double t=first-1.1+(now-previewStart)%Math.Max(2,spanSeconds+1.1);
         if(listening && !previewMuted) t=position;
         DrawLanes(767,180,426,535,t,true);
+        view.Box(708,33,188,56,13,Ink,.96f);
+        view.Text("Карты    L2 / F2",802,60,17,Light,true,.5f);
+        view.Box(903,33,174,56,13,Ink,.96f);
+        view.Text("Рекорды",990,60,17,Light,true,.5f);
+        view.Box(1084,33,168,56,13,Ink,.96f);
+        view.Text("Управление",1168,60,17,Light,true,.5f);
+        view.Box(708,98,544,51,13,Paper,.97f);
+        view.Text("Сохранить карту со всеми вариантами",730,123,18,Ink,true,0,456);
+        view.Text("F5",1228,123,16,Rust,true,1);
         string hint=listening?"R2 / P     "+(previewMuted?"Продолжить":"Приостановить")+" предпрослушивание":
             !playable?"Выбери другую партию или открой свой трек":
             part==Part.Drums?"Играй короткими нажатиями в ритм ударных":"Удерживай длинные ноты до конца полосы";
@@ -197,6 +211,11 @@ internal sealed partial class Game
         Stage(rest==null?0:Smooth(rest.Progress(t)));
         float width=lanes*91+94;
         DrawPlayfield(width,t,rest);
+        if(watching)
+        {
+            view.Box(37,95,134,37,9,Ink,.93f);
+            view.Text("РЕПЛЕЙ",104,113,16,Gold,true,.5f);
+        }
         view.Text(song.Name,38,38,22,Light,true,0,383);
         view.Text(Parts.Names[(int)part]+"   ·   "+levels[level]+"   ·   "+lanes,38,70,16,Light,true);
         view.Box(1082,24,158,40,12,Ink,.72f);
@@ -244,7 +263,7 @@ internal sealed partial class Game
         if(paused) PauseSettings(); else ResultStats();
         view.Box(418,412,444,60,14,Gold);
         view.Glyph(7,452,442,11,Ink);
-        view.Text(paused?"Продолжить":"Ещё раз",640,441,21,Ink,true,.5f);
+        view.Text(paused?"Продолжить":watching?"Смотреть ещё раз":"Ещё раз",640,441,21,Ink,true,.5f);
         view.Text("Enter",839,442,16,Ink,true,1);
         view.Box(418,478,444,52,12,Panel);
         view.Glyph(5,452,504,10,colors[5]);
@@ -256,6 +275,12 @@ internal sealed partial class Game
             view.Text("Начать заново",640,559,19,Light,true,.5f);
             view.Text("R",839,560,16,Muted,true,1);
         }
-        else DrawAdvice();
+        else if(!watching)
+        {
+            view.Box(418,536,444,36,10,Panel);
+            view.Text("Сохранить реплей     R2 / F5",640,553,17,Gold,true,.5f);
+            DrawAdvice();
+            if(message!="") view.Text(message,640,661,14,Gold,true,.5f,613);
+        }
     }
 }

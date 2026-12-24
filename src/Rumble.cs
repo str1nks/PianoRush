@@ -5,7 +5,7 @@ using Microsoft.Win32.SafeHandles;
 
 // All HID output (including opening and recovering a failed handle) stays off
 // the input, audio and render threads.
-internal sealed class Rumble : IDisposable
+internal sealed partial class Rumble : IDisposable
 {
     internal interface Port : IDisposable { bool Send(byte[] packet); }
     sealed class HidPort : Port
@@ -90,6 +90,7 @@ internal sealed class Rumble : IDisposable
         {
             if(closing) return;
             until=0;
+            ResetTouch();
             Failed=false;
             device=String.IsNullOrEmpty(path) ? null : new Device { Path=path,Bluetooth=wireless };
             changed.Set();
@@ -101,6 +102,13 @@ internal sealed class Rumble : IDisposable
         lock(gate)
         {
             if(closing || device==null) return;
+            if(milliseconds<=0) ResetTouch();
+            else if(touchPending)
+            {
+                epoch++;
+                if(remaining<=192) ResetTouch();
+                else milliseconds=Math.Min(milliseconds,35);
+            }
             strength=power;
             until=milliseconds<=0 ? 0 : TimerQ.Now+milliseconds*.001;
             changed.Set();
@@ -144,16 +152,24 @@ internal sealed class Rumble : IDisposable
                 Device requested;
                 double deadline;
                 byte power;
-                lock(gate) { requested=device; deadline=until; power=strength; }
+                bool hd;
+                lock(gate) { requested=device; deadline=until; power=strength; hd=touchPending; }
                 if(last!=requested || closing)
                 {
                     if(playing) Write(last,false);
+                    CloseUSB();
                     ClosePort();
                     playing=false;
                     last=requested;
                     serial=0;
                 }
                 if(closing) return;
+                if(hd && last!=null && deadline<=TimerQ.Now)
+                {
+                    if(playing) { Write(last,false); playing=false; }
+                    StreamTouch(last);
+                    continue;
+                }
                 double remaining=deadline-TimerQ.Now;
                 if(last!=null && remaining>0)
                 {
@@ -187,11 +203,11 @@ internal sealed class Rumble : IDisposable
                         }
                         playing=false;
                     }
-                    changed.WaitOne();
+                    if(!hd) changed.WaitOne();
                 }
             }
         }
-        finally { ClosePort(); }
+        finally { CloseUSB(); ClosePort(); }
     }
 
     public void Dispose()

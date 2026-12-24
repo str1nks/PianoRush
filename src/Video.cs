@@ -11,6 +11,11 @@ internal sealed class Clip
     internal string Path;
     internal double Delay;
     internal bool Portrait;
+    internal static string SafeInput(string path)
+    {
+        return path.EndsWith(".prmedia",StringComparison.OrdinalIgnoreCase)
+            ? "-format_whitelist mp3,wav,flac,ogg,mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,asf,avi,aac,aiff,mpeg,mpegts,flv " : "";
+    }
 
     internal static string Tool(string name)
     {
@@ -31,7 +36,7 @@ internal sealed class Clip
     {
         var info=new ProcessStartInfo {
             FileName=Tool("ffprobe"),
-            Arguments="-v error -protocol_whitelist file,pipe -select_streams "+stream+
+            Arguments="-v error -protocol_whitelist file,pipe "+SafeInput(path)+"-select_streams "+stream+
                 " -show_entries stream=index,start_time,width,height:stream_side_data=rotation -of default=nw=1 \""+path+"\"",
             UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true
         };
@@ -114,7 +119,7 @@ internal sealed class Video : IDisposable
             "force_divisible_by=2:flags=fast_bilinear,pad=960:540:(ow-iw)/2:(oh-ih)/2,setsar=1";
         string seek=firstFrame==0 ? "" : " -ss "+(firstFrame/(double)Fps+Math.Max(0,clip.Delay)).ToString("F6",CultureInfo.InvariantCulture);
         var info=new ProcessStartInfo { FileName=Clip.Tool("ffmpeg"),
-            Arguments="-nostdin -loglevel error -protocol_whitelist file,pipe -threads 3 -filter_threads 2"+seek+" -i \""+
+            Arguments="-nostdin -loglevel error -protocol_whitelist file,pipe -threads 3 -filter_threads 2"+seek+" "+Clip.SafeInput(clip.Path)+"-i \""+
                 clip.Path+"\" -map 0:V:0 -an -sn -dn -vf "+filters+" -threads 1 -pix_fmt bgra -f rawvideo pipe:1",
             UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true };
         try
@@ -155,6 +160,7 @@ internal sealed class Video : IDisposable
                 {
                     lock(gate) process=null;
                     Clip.Stop(p);
+                    p.WaitForExit(400);
                 }
             }
         }

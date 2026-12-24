@@ -45,11 +45,9 @@ internal sealed partial class Game
         else if(charged)
         {
             view.Box(x+17,490,34,22,6,accent);
-            view.Text("R1",x+34,500,14,Ink,true,.5f);
-            view.Ring(x+71,501,11,1.5f,accent);
-            view.Glyph(7,x+71,501,6,accent);
-            view.Text("Удвоить очки",x+94,500,16,Light,true);
-            view.Text("M",x+247,500,15,Muted,true,1);
+            BindingIcon(6,x+34,501,8,Ink);
+            view.Text("Удвоить очки",x+66,500,16,Light,true);
+            view.Text(keys[6].ToString(),x+247,500,15,Muted,true,1,55);
         }
         else view.Text("Собери серебряные ноты",x+134,501,16,Muted,false,.5f,239);
     }
@@ -62,8 +60,7 @@ internal sealed partial class Game
         Diamond(380,254,9,Canvas.Silver);
         Diamond(380,254,4,Ink);
         view.Text("Серия без ошибок  +4 с",399,253,16,Canvas.Silver,true);
-        view.Text("R1 /",622,253,16,Gold,true);
-        view.Glyph(7,669,254,8,Gold);
+        BindingIcon(6,645,254,10,Gold);
         view.Text("Овердрайв удваивает очки",688,253,16,Light,true);
         if(song.Movie!=null)
         {
@@ -89,13 +86,13 @@ internal sealed partial class Game
 
     void ResultStats()
     {
-        view.Text("Трек завершён",640,118,36,Light,true,.5f);
+        view.Text(watching?"Конец повтора":"Трек завершён",640,118,36,Light,true,.5f);
         view.Text(song.Name,640,165,19,Muted,false,.5f,580);
         view.Text(run.Score.ToString("N0")+" очк.    /    "+run.Accuracy.ToString("0.0")+"%",640,216,34,Gold,true,.5f);
         string record=run.RecordSaved ? (run.Record==0?"Первый рекорд":"Новый рекорд    +"+(run.Score-run.Record).ToString("N0")) :
             run.Score>run.Record ? "Рекорд не сохранён" : run.Score==run.Record && run.Record>0 ? "Рекорд повторён" :
             run.Record==0?"":"До рекорда   "+(run.Record-run.Score).ToString("N0");
-        view.Text(record,640,259,17,Gold,true,.5f);
+        view.Text(watching?"Реплей   ·   результат не записан":record,640,259,17,Gold,true,.5f);
         view.Text("За ноты   "+(run.Score-run.MasterPoints).ToString("N0")+"     +     Овердрайв   "+run.MasterPoints.ToString("N0")+
             "     ·     Серии овердрайва   "+run.Collected+" / "+chart.Phrases.Count,640,303,17,Light,true,.5f,594);
         view.Text("Идеально   "+run.Perfect+"      ·      Отлично   "+run.Good+"      ·      Рано / поздно   "+run.Ok,640,339,16,Muted,false,.5f,594);
