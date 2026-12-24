@@ -1,0 +1,3 @@
+numpy==1.26.4
+scipy==1.13.1
+onnxruntime-directml==1.22.0

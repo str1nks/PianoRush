@@ -1,0 +1,15 @@
+/analysis/cache/
+/analysis/runtime/
+/records/
+/tests/*
+!/tests/*.cs
+!/tests/*.py
+__pycache__/
+*.pyc
+*.exe
+*.settings
+*.zip
+*.bak
+*.pdb
+.vs/
+.env
