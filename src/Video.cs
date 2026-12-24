@@ -14,8 +14,12 @@ internal sealed class Clip
 
     internal static string Tool(string name)
     {
+#if PORTABLE
+        return System.IO.Path.Combine(Bundle.Root,name+".exe");
+#else
         string local=System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory,name+".exe");
         return File.Exists(local) ? local : name+".exe";
+#endif
     }
     internal static void Stop(Process p)
     {

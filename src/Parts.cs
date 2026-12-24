@@ -14,11 +14,15 @@ internal static class Parts
 
     static string DirectoryPath()
     {
+#if PORTABLE
+        return Path.Combine(Bundle.Root,"analysis");
+#else
         string root=AppDomain.CurrentDomain.BaseDirectory;
         if(!Directory.Exists(Path.Combine(root,"analysis")) &&
            String.Equals(new DirectoryInfo(root).Name,"tests",StringComparison.OrdinalIgnoreCase))
             root=Directory.GetParent(root.TrimEnd('\\')).FullName;
         return Path.Combine(root,"analysis");
+#endif
     }
 
     static void Blocks(Song song,CancellationToken cancel,Action<byte[],int> feed)
@@ -83,8 +87,12 @@ internal static class Parts
             string cache=Cache(song,root,cancel);
             if(File.Exists(cache) && Parse(song,new List<string>(File.ReadAllLines(cache)))) return;
             status("Подготовка разделения партий");
+#if PORTABLE
+            string python=Path.Combine(Bundle.Root,"python","python.exe");
+#else
             string python=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                                        @"Programs\Python\Python311\python.exe");
+#endif
             var cfg=new ProcessStartInfo {
                 FileName=File.Exists(python) ? python : "python.exe",
                 Arguments="-I -B -u \""+Path.Combine(root,"transcribe.py")+"\"",

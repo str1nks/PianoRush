@@ -50,7 +50,12 @@ internal sealed partial class Game : Form
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        try { using (var game = new Game()) game.StartLoop(args.Length == 0 ? null : args[0]); }
+        try {
+#if PORTABLE
+            Bundle.Prepare();
+#endif
+            using (var game = new Game()) game.StartLoop(args.Length == 0 ? null : args[0]);
+        }
         catch (Exception ex) { MessageBox.Show(ex.Message, "PianoRush",MessageBoxButtons.OK,MessageBoxIcon.Error); }
     }
 
